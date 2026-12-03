@@ -117,3 +117,18 @@ refresh and the `/login` redirect gate live in `middleware.ts` /
 the middleware matcher, so any API route that needs to know who's logged in
 (e.g. `/api/capture`) must call `lib/supabase/server.ts`'s `createClient()`
 and `supabase.auth.getUser()` itself.
+
+
+## Org-filtering contract (decided 2026-09-14, implemented for Priorities 2026-12-03)
+
+- The selected business travels as a URL search param: `?org=<uuid>`.
+  `lib/org/OrgContext.tsx` drives the param; it is not the source of truth.
+- Server components call `parseOrgParam()` (`lib/data/org-filter.ts`).
+  Missing, `__all__` or invalid means "all": no `org_id` filter. A real uuid
+  means `.eq("org_id", id)`.
+- The param is **input, never authority.** Data helpers in `lib/data/` take
+  the signed-in user's session client, so row-level security (`org_members`)
+  limits rows whatever the param says. Asking for a business you do not
+  belong to returns nothing.
+- Proven by `npm run test:rls` (real policies, throwaway Postgres) and
+  `npm test` (what the query asks for).

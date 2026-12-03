@@ -1,13 +1,13 @@
 import { Panel } from "./Panel";
+import { createClient } from "@/lib/supabase/server";
+import { getOpenTasks } from "@/lib/data/tasks";
+import type { OrgFilter } from "@/lib/data/org-filter";
 
-const PRIORITIES = [
-  "Close Riverside HOA deal · Goldys Maids",
-  "Unblock OpenForge permit inspection",
-  "Clear CENA intake backlog (6 cases)",
-  "Review ProfitShield Q3 ad spend",
-];
+export async function Priorities({ filter }: { filter: OrgFilter }) {
+  // Session client on purpose: row-level security is the business boundary.
+  const supabase = await createClient();
+  const tasks = await getOpenTasks(supabase, filter);
 
-export function Priorities() {
   return (
     <Panel
       title="Priorities"
@@ -27,14 +27,28 @@ export function Priorities() {
         </svg>
       }
     >
-      <div className="flex flex-col gap-2">
-        {PRIORITIES.map((text, i) => (
-          <div key={text} className="flex items-center gap-2.5">
-            <span className="w-3.5 font-mono text-[11.5px] text-accent">{i + 1}</span>
-            <span className="text-[12.5px]">{text}</span>
-          </div>
-        ))}
-      </div>
+      {tasks.length === 0 ? (
+        <p className="text-[12.5px] text-ink-3">
+          No open tasks{filter.kind === "org" ? " for this business" : ""}.
+          Capture one below and it will show up here.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {tasks.map((task, i) => (
+            <div key={task.id} className="flex items-center gap-2.5">
+              <span className="w-3.5 font-mono text-[11.5px] text-accent">
+                {i + 1}
+              </span>
+              <span className="text-[12.5px]">
+                {task.title}
+                {filter.kind === "all" && task.orgs?.name
+                  ? ` · ${task.orgs.name}`
+                  : ""}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
     </Panel>
   );
 }
