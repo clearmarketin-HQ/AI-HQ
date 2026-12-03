@@ -10,8 +10,15 @@ import { Pipeline } from "@/components/dashboard/Pipeline";
 import { Priorities } from "@/components/dashboard/Priorities";
 import { Calendar } from "@/components/dashboard/Calendar";
 import { MarketingPulse } from "@/components/dashboard/MarketingPulse";
+import { parseOrgParam } from "@/lib/data/org-filter";
 
-export default function Home() {
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{ org?: string | string[] }>;
+}) {
+  const filter = parseOrgParam((await searchParams).org);
+
   return (
     <Shell>
       <TopRail />
@@ -27,7 +34,7 @@ export default function Home() {
           <>
             <Session />
             <Pipeline />
-            <Priorities />
+            <Priorities filter={filter} />
           </>
         }
         right={

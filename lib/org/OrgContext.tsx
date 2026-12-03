@@ -1,10 +1,11 @@
 "use client";
 
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   createContext,
+  useCallback,
   useContext,
   useMemo,
-  useState,
   type ReactNode,
 } from "react";
 import type { Org } from "./types";
@@ -20,6 +21,11 @@ interface OrgContextValue {
 
 const OrgContext = createContext<OrgContextValue | null>(null);
 
+// The URL (?org=<id>) is the source of truth for the selected business, so
+// server components can read it, a refresh keeps it, and a link can share it.
+// This provider only drives the param. An id that is not one of the person's
+// own businesses falls back to "All Businesses"; what data comes back is
+// decided by row-level security either way.
 export function OrgProvider({
   orgs,
   children,
@@ -27,13 +33,30 @@ export function OrgProvider({
   orgs: Org[];
   children: ReactNode;
 }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const allOrgs = useMemo(() => [ALL_ORGS_OPTION, ...orgs], [orgs]);
-  const [orgId, setOrgId] = useState(ALL_ORGS_ID);
+  const paramId = searchParams.get("org") ?? ALL_ORGS_ID;
+
+  const setOrgId = useCallback(
+    (id: string) => {
+      const next = new URLSearchParams(searchParams.toString());
+      if (id === ALL_ORGS_ID) {
+        next.delete("org");
+      } else {
+        next.set("org", id);
+      }
+      const qs = next.toString();
+      router.push(qs ? `${pathname}?${qs}` : pathname);
+    },
+    [router, pathname, searchParams]
+  );
 
   const value = useMemo<OrgContextValue>(() => {
-    const org = allOrgs.find((o) => o.id === orgId) ?? allOrgs[0];
+    const org = allOrgs.find((o) => o.id === paramId) ?? allOrgs[0];
     return { org, orgs: allOrgs, setOrgId };
-  }, [orgId, allOrgs]);
+  }, [paramId, allOrgs, setOrgId]);
 
   return <OrgContext.Provider value={value}>{children}</OrgContext.Provider>;
 }
