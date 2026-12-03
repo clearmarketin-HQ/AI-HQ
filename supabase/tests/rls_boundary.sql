@@ -93,10 +93,22 @@ set local "request.jwt.claim.sub" = '00000000-0000-4000-8000-0000000000a3';
 select pg_temp.expect('u3 with no business sees nothing', pg_temp.priorities(null), '');
 rollback;
 
-begin;
-set local role anon;
-select pg_temp.expect('signed-out caller sees nothing', pg_temp.priorities(null), '');
-select pg_temp.expect('signed-out caller sees no businesses', (select count(*)::text from orgs), '0');
-rollback;
+-- Signed-out caller: either sees nothing (before hardening) or is refused
+-- outright (after the anon revoke). Never any data.
+do $$
+declare n bigint;
+begin
+  set local role anon;
+  begin
+    select count(*) into n from orgs;
+    if n <> 0 then raise exception 'FAIL signed-out caller saw % businesses', n; end if;
+    select count(*) into n from tasks;
+    if n <> 0 then raise exception 'FAIL signed-out caller saw % tasks', n; end if;
+    raise notice 'ok   signed-out caller sees nothing';
+  exception when insufficient_privilege then
+    raise notice 'ok   signed-out caller is refused';
+  end;
+  reset role;
+end $$;
 
 \echo ALL BOUNDARY CHECKS PASSED

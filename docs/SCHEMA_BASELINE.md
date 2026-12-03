@@ -38,9 +38,37 @@ applied with `supabase db push` through the normal approval path.
    `org_members` and `operators.auth_id = auth.uid()`. It only protects
    queries made with the **signed-in user's session client**. The service-role
    client bypasses it; use that only where the code itself decides access.
-3. `anon` holds every table privilege, including TRUNCATE (Supabase default
+3. `anon` held every table privilege, including TRUNCATE (Supabase default
    grants). PostgREST does not expose TRUNCATE and RLS covers row access, but
-   revoking `anon`'s grants is cleaner. **Production change: needs approval.**
-4. `current_operator_orgs()` is `SECURITY DEFINER` with no fixed
-   `search_path`, which Supabase's security advisor flags. Adding
-   `SET search_path = public` is the fix. **Production change: needs approval.**
+   revoking is cleaner. **Fixed by `20261203120000_harden_anon_and_search_path.sql`.**
+4. `current_operator_orgs()` was `SECURITY DEFINER` with no fixed
+   `search_path` (Supabase security advisor). **Same migration sets
+   `search_path = public`.**
+
+## Applying the hardening migration (owner approved 2026-12-03)
+
+Safe to apply while the app runs: nothing reads tables as `anon` (login uses
+Auth only; signed-in pages use `authenticated`; the Telegram and capture routes
+use `service_role`), and the migration only edits catalog entries. It takes no
+lock on the application tables, so it cannot queue behind queries or block
+them (`npm run test:rls` applies it while another session holds an exclusive
+lock on `tasks`). It is idempotent. Either:
+
+- `supabase db push` after `supabase migration repair --status applied 20261203000000`, or
+- paste the file into the Supabase SQL editor for project `jiqmvetvcqjepiiyaceq`.
+
+After applying, confirm in the SQL editor:
+
+```sql
+select has_table_privilege('anon','public.tasks','SELECT');           -- false
+select proconfig from pg_proc where proname = 'current_operator_orgs'; -- {search_path=public}
+```
+
+Then sign in to the app and load the dashboard once (orgs and Priorities
+should still show). Roll back with the statements at the top of the migration.
+
+## Not done (not asked)
+
+`authenticated` also holds TRUNCATE, REFERENCES and TRIGGER on these tables.
+RLS limits rows but not TRUNCATE; revoking those from `authenticated` is the
+next hardening step and would be a separate, tested migration.
