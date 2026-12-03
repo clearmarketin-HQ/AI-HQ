@@ -43,7 +43,9 @@ export async function POST(request: NextRequest) {
   const { data: operator, error: operatorError } = await supabase
     .from("operators")
     .select("id")
-    .eq("email", user.email)
+    // operators has no email column (CMHQ schema, 2026-12-03). The link to a
+    // signed-in user is operators.auth_id = auth.users.id.
+    .eq("auth_id", user.id)
     .maybeSingle<Operator>();
 
   if (operatorError) {
